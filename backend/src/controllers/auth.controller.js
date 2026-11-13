@@ -1,16 +1,29 @@
-const User = require("../models/User");
-const bcrypt = require("bcrypt")
+const User = require("../models/user.model");
+const bcrypt = require("bcryptjs")
 const generateToken = require("../lib/utils");
+const sendWelcomeEmail = require("../lib/sendEmail");
 
 const signup = async (req, res) => {
     try{
         const {fullName, email, password} = req.body;
 
-        if (!fullName || !email || !password) {
+       if (!fullName || !email || !password || typeof email !== "string" || typeof fullName !== "string" ||
+         typeof password !== "string"){
             return res.status(400).json({
                 message: "All fields are required"
             });
         }
+        
+
+        const normalizedEmail = email.trim().toLowerCase()
+        const normalizedName = fullName.trim();
+
+
+       if (!normalizedName){
+            return res.status(400).json({
+                message: "Full name is required"
+            });
+       }
 
         if (password.length < 6){
             return res.status(400).json({
@@ -18,15 +31,17 @@ const signup = async (req, res) => {
             });
         }
 
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const emailRegex = new RegExp("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
-        if (!emailRegex.test(email)){
+        if (!emailRegex.test(normalizedEmail)){
             return res.status(400).json({
                 message: "Send a valid email"
             });
         }
 
-        const existingUser = await User.findOne({email});
+        const existingUser = await User.findOne({
+            email: normalizedEmail
+        });
 
         if(existingUser){
             return res.status(400).json({
@@ -38,12 +53,14 @@ const signup = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, salt);
 
         const newUser = await User.create({
-            fullName,
-            email,
+            fullName: fullName.trim(),
+            email: normalizedEmail,
             password: hashedPassword
         });
 
         generateToken(newUser._id, res);
+
+        sendWelcomeEmail(newUser.email, newUser.fullName);
 
         res.status(201).json({
             message: "User created successfully",
@@ -67,7 +84,18 @@ const login = async (req, res) => {
     try{
         const {email, password} = req.body;
 
-        const user = await User.findOne({email});
+        if(typeof email !== "string" || typeof password !== "string" || !email.trim() || !password){
+            return res.status(400).json({
+                message: "Email and password are required"
+            });
+        
+        }
+
+        const normalizedEmail = email?.trim().toLowerCase();
+
+        const user = await User.findOne({
+            email: normalizedEmail
+        });
 
         if(!user){
             return res.status(401).json({
