@@ -157,10 +157,12 @@ const updateProfile = async (req, res) => {
         const updatedUser = await User.findByIdAndUpdate(
             req.userId, 
             updateData, 
-            {
-                new: true
-            }
-        );
+            { new: true }
+        ).select("-password");
+
+        if (!updatedUser){
+            return res.status(404).json({ message: "User not found" });
+        }
 
         res.status(200).json(updatedUser);
 
